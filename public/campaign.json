@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "name": "Fallout: Equestria - Tactical War Map",
+  "themeAccent": "#22c55e",
+  "gridSettings": {
+    "cellSize": 19,
+    "opacity": 0.22,
+    "color": "#22c55e",
+    "showGrid": true,
+    "showCoordinates": false,
+    "showTerritoryOnly": false
+  },
+  "lastUpdated": "1970-01-01T00:00:00.000Z",
+  "octagons": {},
+  "labels": []
+}

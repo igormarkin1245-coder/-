@@ -4,7 +4,7 @@ const React = __vite__cjsImport0_react; const useState = __vite__cjsImport0_reac
 */
 import * as __vite__cjsImport0_react from "react";
 import { INITIAL_CAMPAIGN } from "./data/defaultCampaign.ts";
-import { getGridMetrics, getOctagonPoints, worldToGrid, gridToWorldCenter, cellKey } from "./utils/octagon.ts";
+import { getGridMetrics, getCellPoints, worldToGrid, gridToWorldCenter, cellKey } from "./utils/octagon.ts";
 import { SvgDefs } from "./components/SvgPatterns.tsx";
 import { OctagonItem } from "./components/OctagonItem.tsx";
 import { MapLabelItem } from "./components/MapLabelItem.tsx";
@@ -16,35 +16,80 @@ import { KeyLocationModal } from "./components/KeyLocationModal.tsx";
 var _jsxFileName = "/app/applet/src/App.tsx";
 import * as __vite__cjsImport11_react_jsxDevRuntime from "react/jsx-runtime";
 const MAP_IMAGE_URL = "/assets/aistudio/5195356406373096378_fefdb8d0.jpg";
-const STORAGE_KEY = "tactical_rp_campaign_v3";
-const ADMIN_PASSWORD = "DTDT228";
 export default function App() {
 	// Campaign State
-	const [campaign, setCampaign] = useState(() => {
-		try {
-			const saved = localStorage.getItem(STORAGE_KEY);
-			if (saved) {
-				const parsed = JSON.parse(saved);
-				if (parsed && parsed.octagons) return parsed;
-			}
-		} catch (e) {
-			console.warn("Failed to parse saved campaign", e);
-		}
-		return INITIAL_CAMPAIGN;
-	});
-	// Save changes to localStorage
-	useEffect(() => {
-		try {
-			localStorage.setItem(STORAGE_KEY, JSON.stringify(campaign));
-		} catch (e) {
-			console.warn("Failed to save to localStorage", e);
-		}
-	}, [campaign]);
-	// Admin Auth State
-	const [isAdmin, setIsAdmin] = useState(() => {
-		return sessionStorage.getItem("rp_is_admin") === "true";
-	});
+	const [campaign, setCampaign] = useState(INITIAL_CAMPAIGN);
+	const [isCampaignLoaded, setIsCampaignLoaded] = useState(false);
+	const [saveStatus, setSaveStatus] = useState("saved");
+	const lastSavedCampaignRef = useRef("");
+	const touchPointsRef = useRef(new Map());
+	const pinchDistanceRef = useRef(0);
+	const [isAdmin, setIsAdmin] = useState(false);
 	const [showAdminPanel, setShowAdminPanel] = useState(false);
+	const persistCampaign = useCallback(async (nextCampaign) => {
+		setSaveStatus("saving");
+		const response = await fetch("/api/campaign", {
+			method: "PUT",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(nextCampaign)
+		});
+		if (!response.ok) {
+			const result = await response.json().catch(() => ({}));
+			throw new Error(result.error || `Сервер не сохранил изменения (${response.status})`);
+		}
+		const result = await response.json();
+		const savedCampaign = { ...nextCampaign, lastUpdated: result.lastUpdated };
+		lastSavedCampaignRef.current = JSON.stringify(savedCampaign);
+		setCampaign((current) => JSON.stringify(current) === JSON.stringify(nextCampaign) ? savedCampaign : current);
+		setSaveStatus("saved");
+		return savedCampaign;
+	}, []);
+	useEffect(() => {
+		let cancelled = false;
+		(async () => {
+			try {
+				const [campaignResponse, authResponse] = await Promise.all([
+					fetch("/api/campaign"),
+					fetch("/api/auth").catch((error) => {
+						console.warn("Failed to check administrator session", error);
+						return null;
+					})
+				]);
+				if (!campaignResponse.ok) throw new Error(`Не удалось загрузить кампанию (${campaignResponse.status})`);
+				const loadedCampaign = await campaignResponse.json();
+				if (!loadedCampaign?.octagons || !Array.isArray(loadedCampaign.labels)) {
+					throw new Error("Сервер вернул файл кампании неверного формата");
+				}
+				if (cancelled) return;
+				setCampaign(loadedCampaign);
+				lastSavedCampaignRef.current = JSON.stringify(loadedCampaign);
+				if (authResponse?.ok) {
+					const authState = await authResponse.json();
+					setIsAdmin(authState.authenticated === true);
+				}
+				setSaveStatus("saved");
+			} catch (error) {
+				console.error("Failed to load campaign from server", error);
+				if (!cancelled) setSaveStatus("error");
+			} finally {
+				if (!cancelled) setIsCampaignLoaded(true);
+			}
+		})();
+		return () => { cancelled = true; };
+	}, []);
+	useEffect(() => {
+		if (!isCampaignLoaded || !isAdmin) return;
+		const payload = JSON.stringify(campaign);
+		if (payload === lastSavedCampaignRef.current) return;
+		const timer = window.setTimeout(() => {
+			persistCampaign(campaign).catch((error) => {
+				console.error("Failed to save campaign to server", error);
+				setSaveStatus("error");
+			});
+		}, 600);
+		return () => window.clearTimeout(timer);
+	}, [campaign, isAdmin, isCampaignLoaded, persistCampaign]);
+	// Admin Auth State
 	const [activeTool, setActiveTool] = useState("navigate");
 	// Brush Config
 	const [brushType, setBrushType] = useState("solid");
@@ -109,6 +154,17 @@ export default function App() {
 			});
 		}
 	};
+	const handlePointerDown = (e) => {
+		if (e.pointerType === "touch") {
+			touchPointsRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+			if (touchPointsRef.current.size > 1) {
+				setIsPanning(true);
+				pinchDistanceRef.current = 0;
+				return;
+			}
+		}
+		handleMouseDown(e);
+	};
 	// Center & Fit Viewport
 	const fitMapToScreen = useCallback(() => {
 		if (!containerRef.current || mapSize.width === 0) return;
@@ -123,6 +179,19 @@ export default function App() {
 			scale: fitScale
 		});
 	}, [mapSize]);
+	useEffect(() => {
+		if (!isImageLoaded) return;
+		let resizeTimer;
+		const handleResize = () => {
+			window.clearTimeout(resizeTimer);
+			resizeTimer = window.setTimeout(fitMapToScreen, 120);
+		};
+		window.addEventListener("resize", handleResize);
+		return () => {
+			window.clearTimeout(resizeTimer);
+			window.removeEventListener("resize", handleResize);
+		};
+	}, [fitMapToScreen, isImageLoaded]);
 	// Zoom Helpers
 	const handleZoom = (factor, clientCenter) => {
 		setTransform((prev) => {
@@ -130,6 +199,25 @@ export default function App() {
 			if (!containerRef.current) return {
 				...prev,
 				scale: newScale
+			};
+			const handlePointerMove = (e) => {
+				if (e.pointerType === "touch" && touchPointsRef.current.has(e.pointerId)) {
+					touchPointsRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+					const points = [...touchPointsRef.current.values()];
+					if (points.length >= 2) {
+						const [first, second] = points;
+						const distance = Math.hypot(second.x - first.x, second.y - first.y);
+						if (pinchDistanceRef.current > 0) {
+							handleZoom(distance / pinchDistanceRef.current, {
+								x: (first.x + second.x) / 2,
+								y: (first.y + second.y) / 2
+							});
+						}
+						pinchDistanceRef.current = distance;
+						return;
+					}
+				}
+				handleMouseMove(e);
 			};
 			const rect = containerRef.current.getBoundingClientRect();
 			const cx = clientCenter ? clientCenter.x - rect.left : rect.width / 2;
@@ -278,19 +366,39 @@ export default function App() {
 		setIsPanning(false);
 		isMouseDownRef.current = false;
 	};
+	const handlePointerUp = (e) => {
+		if (e.pointerType === "touch") {
+			touchPointsRef.current.delete(e.pointerId);
+			pinchDistanceRef.current = 0;
+		}
+		handleMouseUp();
+	};
 	// Admin Login / Logout
-	const handleLogin = (password) => {
-		if (password === ADMIN_PASSWORD) {
+	const handleLogin = async (password) => {
+		try {
+			const response = await fetch("/api/auth", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ password })
+			});
+			if (response.ok) {
 			setIsAdmin(true);
-			sessionStorage.setItem("rp_is_admin", "true");
 			setShowAdminPanel(true);
 			return true;
+			}
+			return false;
+		} catch (error) {
+			console.error("Failed to authenticate administrator", error);
+			return false;
 		}
-		return false;
 	};
-	const handleLogout = () => {
+	const handleLogout = async () => {
+		try {
+			await fetch("/api/auth", { method: "DELETE" });
+		} catch (error) {
+			console.error("Failed to end administrator session", error);
+		}
 		setIsAdmin(false);
-		sessionStorage.removeItem("rp_is_admin");
 		setShowAdminPanel(false);
 		setActiveTool("navigate");
 	};
@@ -369,15 +477,23 @@ export default function App() {
 		setSelectedLabelId(null);
 	};
 	// Save updated Key Location data
-	const handleSaveKeyLocation = (updatedCell) => {
-		setCampaign((prev) => ({
-			...prev,
+	const handleSaveKeyLocation = async (updatedCell) => {
+		const nextCampaign = {
+			...campaign,
 			octagons: {
-				...prev.octagons,
+				...campaign.octagons,
 				[updatedCell.id]: updatedCell
 			}
-		}));
-		setModalCell(null);
+		};
+		try {
+			const savedCampaign = await persistCampaign(nextCampaign);
+			setCampaign(savedCampaign);
+			setModalCell(null);
+		} catch (error) {
+			console.error("Failed to save map location", error);
+			setSaveStatus("error");
+			throw error;
+		}
 	};
 	// Delete key location data (keep cell or remove)
 	const handleDeleteKeyLocation = () => {
@@ -419,7 +535,7 @@ export default function App() {
 	const selectedLabel = campaign.labels.find((l) => l.id === selectedLabelId) || null;
 	const gridMetrics = getGridMetrics(campaign.gridSettings.cellSize);
 	return /* @__PURE__ */ _jsxDEV("div", {
-		className: "relative w-screen h-screen overflow-hidden bg-zinc-950 font-sans select-none",
+		className: "relative w-screen h-dvh overflow-hidden bg-zinc-950 font-sans select-none",
 		onContextMenu: (e) => e.preventDefault(),
 		children: [
 			/* @__PURE__ */ _jsxDEV(TacticalHud, {
@@ -446,15 +562,16 @@ export default function App() {
 			/* @__PURE__ */ _jsxDEV("div", {
 				ref: containerRef,
 				onWheel: handleWheel,
-				onMouseDown: handleMouseDown,
-				onMouseMove: handleMouseMove,
-				onMouseUp: handleMouseUp,
-				onMouseLeave: () => {
+				onPointerDown: handlePointerDown,
+				onPointerMove: handlePointerMove,
+				onPointerUp: handlePointerUp,
+				onPointerCancel: handlePointerUp,
+				onPointerLeave: () => {
 					handleMouseUp();
 					setGhostCell(null);
 					setHoveredCell(null);
 				},
-				className: `w-full h-full relative cursor-grab active:cursor-grabbing ${isAdmin && activeTool === "paint_cell" ? "!cursor-crosshair" : ""}`,
+				className: `w-full h-full relative touch-none cursor-grab active:cursor-grabbing ${isAdmin && activeTool === "paint_cell" ? "!cursor-crosshair" : ""}`,
 				children: /* @__PURE__ */ _jsxDEV("div", {
 					style: {
 						transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})`,
@@ -499,7 +616,7 @@ export default function App() {
 									pointerEvents: "none",
 									children: Array.from({ length: Math.ceil(mapSize.width / campaign.gridSettings.cellSize) + 1 }).flatMap((_, col) => Array.from({ length: Math.ceil(mapSize.height / campaign.gridSettings.cellSize) + 1 }).map((_, row) => {
 										const { cx, cy } = gridToWorldCenter(col, row, campaign.gridSettings.cellSize);
-										return /* @__PURE__ */ _jsxDEV("polygon", { points: getOctagonPoints(cx, cy, gridMetrics.radius) }, `grid-bg-${col}-${row}`, false, {
+										return /* @__PURE__ */ _jsxDEV("polygon", { points: getCellPoints(cx, cy, gridMetrics.radius) }, `grid-bg-${col}-${row}`, false, {
 											fileName: _jsxFileName,
 											lineNumber: 528,
 											columnNumber: 23
@@ -562,7 +679,7 @@ export default function App() {
 								isAdmin && ghostCell && /* @__PURE__ */ _jsxDEV("g", {
 									pointerEvents: "none",
 									children: /* @__PURE__ */ _jsxDEV("polygon", {
-										points: getOctagonPoints(ghostCell.cx, ghostCell.cy, gridMetrics.radius),
+										points: getCellPoints(ghostCell.cx, ghostCell.cy, gridMetrics.radius),
 										fill: activeTool === "eraser" ? "#ef4444" : brushColor.color,
 										fillOpacity: .4,
 										stroke: activeTool === "eraser" ? "#ef4444" : "#38bdf8",
@@ -645,7 +762,7 @@ export default function App() {
 				columnNumber: 9
 			}, this),
 			showAdminPanel && /* @__PURE__ */ _jsxDEV("div", {
-				className: "absolute top-16 right-4 z-40",
+				className: "absolute top-16 right-2 sm:right-4 z-40 max-h-[calc(100dvh-5rem)]",
 				children: /* @__PURE__ */ _jsxDEV(AdminPanel, {
 					isAdmin,
 					activeTool,
@@ -691,6 +808,15 @@ export default function App() {
 			}, void 0, false, {
 				fileName: _jsxFileName,
 				lineNumber: 649,
+				columnNumber: 9
+			}, this),
+			saveStatus !== "saved" && /* @__PURE__ */ _jsxDEV("div", {
+				role: "status",
+				className: `absolute bottom-3 left-1/2 -translate-x-1/2 z-50 rounded-lg border px-3 py-2 text-xs font-mono shadow-lg backdrop-blur ${saveStatus === "error" ? "border-red-500/60 bg-red-950/90 text-red-200" : "border-emerald-500/50 bg-zinc-950/90 text-emerald-200"}`,
+				children: saveStatus === "saving" ? "Сохранение на сервере..." : "Ошибка сохранения. Проверьте подключение и войдите в штаб."
+			}, void 0, false, {
+				fileName: _jsxFileName,
+				lineNumber: 675,
 				columnNumber: 9
 			}, this),
 			isImageLoaded && /* @__PURE__ */ _jsxDEV(Minimap, {

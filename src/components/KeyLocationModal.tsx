@@ -44,6 +44,8 @@ export const KeyLocationModal = ({ cell, isAdmin, onClose, onSave, onDeleteKeyLo
 	const [faction, setFaction] = useState(currentData.faction || "");
 	const [dangerLevel, setDangerLevel] = useState(currentData.dangerLevel || "medium");
 	const [tradeResource, setTradeResource] = useState(currentData.tradeResource || "");
+	const [saveError, setSaveError] = useState("");
+	const [isSaving, setIsSaving] = useState(false);
 	// File upload for image
 	const handleFileUpload = (e) => {
 		const file = e.target.files?.[0];
@@ -57,27 +59,35 @@ export const KeyLocationModal = ({ cell, isAdmin, onClose, onSave, onDeleteKeyLo
 			reader.readAsDataURL(file);
 		}
 	};
-	const handleSave = () => {
-		onSave({
-			...cell,
-			isKeyLocation: true,
-			keyLocationData: {
-				title: title.trim() || `Сектор [${cell.col}, ${cell.row}]`,
-				description,
-				imageUrl,
-				faction,
-				dangerLevel,
-				tradeResource,
-				updatedAt: new Date().toISOString()
-			}
-		});
-		setIsEditing(false);
+	const handleSave = async () => {
+		setSaveError("");
+		setIsSaving(true);
+		try {
+			await onSave({
+				...cell,
+				isKeyLocation: true,
+				keyLocationData: {
+					title: title.trim() || `Сектор [${cell.col}, ${cell.row}]`,
+					description,
+					imageUrl,
+					faction,
+					dangerLevel,
+					tradeResource,
+					updatedAt: new Date().toISOString()
+				}
+			});
+		} catch (error) {
+			console.error("Failed to save location", error);
+			setSaveError(error instanceof Error ? error.message : "Не удалось сохранить точку");
+		} finally {
+			setIsSaving(false);
+		}
 	};
 	return /* @__PURE__ */ _jsxDEV("div", {
-		className: "fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm",
+		className: "fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-sm",
 		onClick: onClose,
 		children: /* @__PURE__ */ _jsxDEV("div", {
-			className: "relative w-full max-w-2xl bg-zinc-950 border border-emerald-500/60 rounded-xl shadow-[0_0_50px_rgba(16,185,129,0.2)] overflow-hidden flex flex-col max-h-[90vh]",
+			className: "relative w-full max-w-2xl bg-zinc-950 border border-emerald-500/60 rounded-xl shadow-[0_0_50px_rgba(16,185,129,0.2)] overflow-hidden flex flex-col max-h-[90dvh]",
 			onClick: (e) => e.stopPropagation(),
 			children: [
 				/* @__PURE__ */ _jsxDEV("div", {
@@ -623,12 +633,13 @@ export const KeyLocationModal = ({ cell, isAdmin, onClose, onSave, onDeleteKeyLo
 						}, this), /* @__PURE__ */ _jsxDEV("button", {
 							type: "button",
 							onClick: handleSave,
-							className: "flex items-center gap-1.5 px-4 py-1.5 text-xs bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold rounded-lg transition shadow-md",
+							className: "flex items-center gap-1.5 px-3 sm:px-4 py-1.5 text-xs bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold rounded-lg transition shadow-md disabled:opacity-60",
+							disabled: isSaving,
 							children: [/* @__PURE__ */ _jsxDEV(Check, { className: "w-4 h-4" }, void 0, false, {
 								fileName: _jsxFileName,
 								lineNumber: 358,
 								columnNumber: 19
-							}, this), /* @__PURE__ */ _jsxDEV("span", { children: "Сохранить досье" }, void 0, false, {
+							}, this), /* @__PURE__ */ _jsxDEV("span", { children: "Сохранить и продолжить" }, void 0, false, {
 								fileName: _jsxFileName,
 								lineNumber: 359,
 								columnNumber: 19
@@ -654,6 +665,14 @@ export const KeyLocationModal = ({ cell, isAdmin, onClose, onSave, onDeleteKeyLo
 					}, void 0, false, {
 						fileName: _jsxFileName,
 						lineNumber: 343,
+						columnNumber: 11
+					}, this), saveError && /* @__PURE__ */ _jsxDEV("div", {
+						role: "alert",
+						className: "px-5 pb-3 text-xs text-red-300",
+						children: saveError
+					}, void 0, false, {
+						fileName: _jsxFileName,
+						lineNumber: 370,
 						columnNumber: 11
 					}, this)]
 				}, void 0, true, {

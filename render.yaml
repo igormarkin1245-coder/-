@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: fallout-equestria-map
+    runtime: node
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - key: CAMPAIGN_DATA_DIR
+        value: /var/data
+      - key: ADMIN_PASSWORD
+        sync: false
+    disk:
+      name: campaign-data
+      mountPath: /var/data
+      sizeGB: 1

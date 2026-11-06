@@ -13,8 +13,16 @@ export default defineConfig({
   server: {
     port: 3000,
     host: true,
+    proxy: {
+      '/api': 'http://127.0.0.1:3001',
+      '/project-source': 'http://127.0.0.1:3001',
+    },
   },
   preview: {
     allowedHosts: ['gv3j30h6gq.onrender.com'],
+    proxy: {
+      '/api': 'http://127.0.0.1:3001',
+      '/project-source': 'http://127.0.0.1:3001',
+    },
   },
 });

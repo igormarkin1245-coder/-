@@ -118,9 +118,9 @@ export const AdminPanel = ({ isAdmin, activeTool, setActiveTool, onLogin, onLogo
 	const [isCopied, setIsCopied] = useState(false);
 	const [isZipping, setIsZipping] = useState(false);
 	// Handle password submission
-	const handleLoginSubmit = (e) => {
+	const handleLoginSubmit = async (e) => {
 		e.preventDefault();
-		const success = onLogin(passwordInput);
+		const success = await onLogin(passwordInput);
 		if (!success) {
 			setLoginError(true);
 		} else {
@@ -304,7 +304,7 @@ export const AdminPanel = ({ isAdmin, activeTool, setActiveTool, onLogin, onLogo
 	}
 	// Admin Authorized View
 	return /* @__PURE__ */ _jsxDEV("div", {
-		className: "bg-zinc-950/95 border border-emerald-500/50 rounded-xl shadow-[0_0_30px_rgba(0,0,0,0.85)] backdrop-blur-md w-80 text-xs overflow-hidden flex flex-col max-h-[85vh]",
+		className: "bg-zinc-950/95 border border-emerald-500/50 rounded-xl shadow-[0_0_30px_rgba(0,0,0,0.85)] backdrop-blur-md w-[min(20rem,calc(100vw-1rem))] text-xs overflow-hidden flex flex-col max-h-[calc(100dvh-5rem)]",
 		children: [/* @__PURE__ */ _jsxDEV("div", {
 			className: "flex items-center justify-between px-3.5 py-2.5 bg-zinc-900/90 border-b border-zinc-800",
 			children: [/* @__PURE__ */ _jsxDEV("div", {

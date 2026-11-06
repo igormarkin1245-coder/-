@@ -1,9 +1,9 @@
 const React = __vite__cjsImport0_react;const _jsxDEV = __vite__cjsImport2_react_jsxDevRuntime["jsx"];import * as __vite__cjsImport0_react from "react";
-import { getOctagonPoints } from "../utils/octagon.ts";
+import { getCellPoints } from "../utils/octagon.ts";
 var _jsxFileName = "/app/applet/src/components/OctagonItem.tsx";
 import * as __vite__cjsImport2_react_jsxDevRuntime from "react/jsx-runtime";
 export const OctagonItem = ({ cell, radius, isSelected, isHovered, onMouseEnter, onMouseLeave, onClick, onContextMenu }) => {
-	const points = getOctagonPoints(cell.cx, cell.cy, radius);
+	const points = getCellPoints(cell.cx, cell.cy, radius);
 	// Fill resolution
 	let fill = cell.fillColor || "#10b981";
 	if (cell.isGradient) {
@@ -61,7 +61,7 @@ export const OctagonItem = ({ cell, radius, isSelected, isHovered, onMouseEnter,
 				columnNumber: 7
 			}, this),
 			cell.isKeyLocation && /* @__PURE__ */ _jsxDEV("polygon", {
-				points: getOctagonPoints(cell.cx, cell.cy, radius + 4),
+				points: getCellPoints(cell.cx, cell.cy, radius + 4),
 				fill: "none",
 				stroke: cell.fillColor || "#22c55e",
 				strokeWidth: 1.5,
@@ -73,7 +73,7 @@ export const OctagonItem = ({ cell, radius, isSelected, isHovered, onMouseEnter,
 				columnNumber: 9
 			}, this),
 			isHovered && !isSelected && /* @__PURE__ */ _jsxDEV("polygon", {
-				points: getOctagonPoints(cell.cx, cell.cy, radius + 2),
+				points: getCellPoints(cell.cx, cell.cy, radius + 2),
 				fill: "none",
 				stroke: "#f8fafc",
 				strokeWidth: 2,
@@ -85,7 +85,7 @@ export const OctagonItem = ({ cell, radius, isSelected, isHovered, onMouseEnter,
 				columnNumber: 9
 			}, this),
 			isSelected && /* @__PURE__ */ _jsxDEV("polygon", {
-				points: getOctagonPoints(cell.cx, cell.cy, radius + 3),
+				points: getCellPoints(cell.cx, cell.cy, radius + 3),
 				fill: "none",
 				stroke: "#38bdf8",
 				strokeWidth: 2.5

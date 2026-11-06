@@ -1,40 +1,34 @@
-// Octagon geometry utilities for truncated square tiling
-export const SQRT2 = Math.SQRT2;
-export const COS_22_5 = Math.cos(Math.PI / 8);
-export const SIN_22_5 = Math.sin(Math.PI / 8);
 /**
-* Calculates the polygon points string for an SVG regular octagon centered at (cx, cy)
+* Calculates the points for a square centered at (cx, cy).
+* The radius is the square's half-diagonal.
 */
-export function getOctagonPoints(cx, cy, radius) {
-	const points = [];
-	// 8 vertices rotated so edges are aligned with axes
-	for (let i = 0; i < 8; i++) {
-		const angle = (i * 45 + 22.5) * (Math.PI / 180);
-		const x = cx + radius * Math.cos(angle);
-		const y = cy + radius * Math.sin(angle);
-		points.push(`${x.toFixed(2)},${y.toFixed(2)}`);
-	}
-	return points.join(" ");
+export function getCellPoints(cx, cy, radius) {
+	const halfSide = radius / Math.SQRT2;
+	return [
+		[cx - halfSide, cy - halfSide],
+		[cx + halfSide, cy - halfSide],
+		[cx + halfSide, cy + halfSide],
+		[cx - halfSide, cy + halfSide]
+	].map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
 }
 /**
-* Returns the 8 vertex coordinates as array of [x, y]
+* Returns the four square corners as [x, y] pairs.
 */
-export function getOctagonVertices(cx, cy, radius) {
-	const vertices = [];
-	for (let i = 0; i < 8; i++) {
-		const angle = (i * 45 + 22.5) * (Math.PI / 180);
-		vertices.push([cx + radius * Math.cos(angle), cy + radius * Math.sin(angle)]);
-	}
-	return vertices;
+export function getCellVertices(cx, cy, radius) {
+	const halfSide = radius / Math.SQRT2;
+	return [
+		[cx - halfSide, cy - halfSide],
+		[cx + halfSide, cy - halfSide],
+		[cx + halfSide, cy + halfSide],
+		[cx - halfSide, cy + halfSide]
+	];
 }
 /**
-* Given cell size (diameter D), calculates step size and vertex radius
+* Given square side length, returns the grid step and half-diagonal.
 */
 export function getGridMetrics(cellSize) {
-	// cellSize is width/height of the octagon
 	const step = cellSize;
-	// Radius from center to each vertex:
-	const radius = cellSize / 2 / COS_22_5;
+	const radius = cellSize / Math.SQRT2;
 	return {
 		step,
 		radius

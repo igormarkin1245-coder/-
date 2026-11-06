@@ -8,9 +8,10 @@ export async function generateProjectZip(currentCampaign) {
 		version: "1.0.0",
 		type: "module",
 		scripts: {
-			dev: "vite",
+			dev: "node dev.mjs",
 			build: "vite build",
-			preview: "vite preview"
+			preview: "vite preview",
+			start: "node server.mjs"
 		},
 		dependencies: {
 			"@tailwindcss/vite": "^4.3.3",
@@ -47,6 +48,16 @@ export default defineConfig({
   server: {
     port: 3000,
     host: true,
+    proxy: {
+      '/api': 'http://127.0.0.1:3001',
+      '/project-source': 'http://127.0.0.1:3001',
+    },
+  },
+  preview: {
+    proxy: {
+      '/api': 'http://127.0.0.1:3001',
+      '/project-source': 'http://127.0.0.1:3001',
+    },
   },
 });
 `;
@@ -101,31 +112,23 @@ export default defineConfig({
 	// 5. README.md with Render deployment guide
 	const readme = `# FALLOUT: EQUESTRIA - Tactical RP Map
 
-Интерактивная тактическая ролевая карта с восьмиугольной сеткой, зонами контроля, торговыми путями, ключевыми точками и защищенной админ-панелью (Пароль: DTDT228).
+Интерактивная тактическая ролевая карта с восьмиугольной сеткой, зонами контроля, торговыми путями, ключевыми точками и админ-панелью (пароль задаётся через \`ADMIN_PASSWORD\`, по умолчанию \`DTDT228\`).
 
-## Инструкция по развертыванию на Render (https://render.com)
+## Развертывание на Render
 
-### Способ 1: Static Site на Render (Рекомендуемый, Бесплатный и самый быстрый)
-1. Создайте репозиторий на GitHub и загрузите в него содержимое этой папки.
-2. Зайдите в панель [Render Dashboard](https://dashboard.render.com).
-3. Нажмите **New +** -> **Static Site**.
-4. Подключите ваш GitHub репозиторий.
-5. Укажите следующие параметры:
-   - **Name**: \`fallout-equestria-map\` (или любое имя)
-   - **Branch**: \`main\`
-   - **Build Command**: \`npm install && npm run build\`
-   - **Publish Directory**: \`dist\`
-6. Нажмите **Create Static Site**. Через 1 минуту ваш сайт будет доступен по ссылке \`https://fallout-equestria-map.onrender.com\`!
+1. Создайте репозиторий на GitHub и загрузите в него содержимое архива.
+2. В [Render Dashboard](https://dashboard.render.com) выберите **New + -> Blueprint** и подключите репозиторий.
+3. Render прочитает \`render.yaml\` и подключит постоянный диск для файла кампании.
+4. В настройках сервиса задайте секретное значение \`ADMIN_PASSWORD\`. Если оно не задано, останется пароль по умолчанию \`DTDT228\`.
 
-### Способ 2: Локальный запуск
+Кампания хранится в \`/var/data/campaign.json\` на постоянном диске Render и не сбрасывается при обновлении сайта.
+
+## Локальный запуск
 \`\`\`bash
 npm install
 npm run dev
 \`\`\`
-Откройте браузер по адресу \`http://localhost:3000\`.
-
-## Пароль администратора
-Пароль для входа в командный штаб: \`DTDT228\`
+Откройте \`http://localhost:3000\`.
 `;
 	zip.file("README.md", readme);
 	// 6. Fetch the map image asset and pack into public/assets/aistudio/...
@@ -141,12 +144,16 @@ npm run dev
 	}
 	// 7. Embedded Campaign with current edits
 	const campaignJson = JSON.stringify(currentCampaign, null, 2);
+	zip.file("public/campaign.json", campaignJson);
 	zip.file("src/data/defaultCampaign.ts", `import { CampaignState } from '../types/map';
 
 export const INITIAL_CAMPAIGN: CampaignState = ${campaignJson};
 `);
 	// 8. Fetch current source files from the app if possible or read from bundle
 	const filesToFetch = [
+		"dev.mjs",
+		"server.mjs",
+		"render.yaml",
 		"src/main.tsx",
 		"src/index.css",
 		"src/types/map.ts",
@@ -165,7 +172,7 @@ export const INITIAL_CAMPAIGN: CampaignState = ${campaignJson};
 	];
 	for (const filePath of filesToFetch) {
 		try {
-			const res = await fetch("/" + filePath);
+			const res = await fetch("/project-source/" + filePath);
 			if (res.ok) {
 				const text = await res.text();
 				zip.file(filePath, text);
